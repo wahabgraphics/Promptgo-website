@@ -3,6 +3,7 @@ import { INITIAL_MASTER_PROMPTS } from './initialData';
 
 export const BLOG_CATEGORIES = [
   'Prompt Collections',
+  'AI & Tech News',
   'Veo & Google Flow Guides',
   'Cinematic Prompt Techniques',
   'TikTok & Reels Growth',
