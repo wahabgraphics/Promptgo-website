@@ -37,7 +37,7 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = ({
   };
 
   return (
-    <section className="max-w-6xl mx-auto px-4">
+       <section className="max-w-6xl mx-auto px-4 pt-8">
       <div className="relative">
         <button
           onClick={() => scrollPills('left')}
