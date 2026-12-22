@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   BookOpen,
@@ -105,6 +105,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <BookOpen className="w-3.5 h-3.5" />
                 Master Prompts
               </button>
+              <Link
+                to="/blog"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all text-zinc-900 hover:text-[#2563eb] hover:bg-zinc-100"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Blog
+              </Link>
               <button
                 onClick={() => setCurrentTab('tools')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
@@ -334,6 +341,13 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   Master Prompts (Blog)
                 </button>
+                <Link
+                  to="/blog"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="w-full text-left px-3 py-2 rounded-xl text-sm font-semibold text-zinc-900 hover:bg-zinc-100"
+                >
+                  Blog
+                </Link>
                 <button
                   onClick={() => {
                     setCurrentTab('tools');

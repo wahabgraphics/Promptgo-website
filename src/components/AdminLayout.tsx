@@ -13,7 +13,8 @@ import {
   AlertCircle,
   ArrowLeft,
   RefreshCw,
-  CreditCard
+  CreditCard,
+  BookOpen
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -126,7 +127,8 @@ export const AdminLayout: React.FC = () => {
     { to: '/admin', label: 'Admin Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/add', label: 'Add New Prompt', icon: PlusCircle, end: false },
     { to: '/admin/prompts', label: 'View All Prompts', icon: List, end: false },
-    { to: '/admin/payments', label: 'Payment Requests', icon: CreditCard, end: false }
+    { to: '/admin/payments', label: 'Payment Requests', icon: CreditCard, end: false },
+    { to: '/admin/blog', label: 'Blog Posts', icon: BookOpen, end: false }
   ];
 
   return (

@@ -20,6 +20,9 @@ import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { AdminPage } from './pages/AdminPage';
 import { AdminPaymentRequestsPage } from './pages/AdminPaymentRequestsPage';
+import { BlogPage } from './pages/BlogPage';
+import { BlogPostPage } from './pages/BlogPostPage';
+import { AdminBlogPage } from './pages/AdminBlogPage';
 import { PromptItem, MasterPromptGuide } from './types';
 import { fetchAllPrompts, fetchAllMasterPrompts } from './services/promptService';
 import { INITIAL_CATEGORIES } from './data/initialData';
@@ -400,12 +403,15 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/blog" element={<BlogPage />} />
+            <Route path="/blog/:slug" element={<BlogPostPage />} />
 
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminPage section="dashboard" />} />
               <Route path="add" element={<AdminPage section="add" />} />
               <Route path="prompts" element={<AdminPage section="prompts" />} />
               <Route path="payments" element={<AdminPaymentRequestsPage />} />
+              <Route path="blog" element={<AdminBlogPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

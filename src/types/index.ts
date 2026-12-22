@@ -33,6 +33,37 @@ export interface MasterPromptGuide {
   created_at: string;
 }
 
+export interface BlogFaq {
+  question: string;
+  answer: string;
+}
+
+export type BlogStatus = 'draft' | 'published';
+
+export interface BlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  category: string;
+  cover_image: string;
+  /** Markdown content (rendered safely, raw HTML is not executed). */
+  content: string;
+  author: string;
+  status: BlogStatus;
+  is_premium: boolean;
+  meta_title?: string;
+  meta_description?: string;
+  tags?: string[];
+  faq?: BlogFaq[];
+  read_time?: string;
+  views?: number;
+  published_at: string;
+  updated_at?: string;
+  /** True when this post comes from the in-code seed fallback, not Firestore. */
+  is_seed?: boolean;
+}
+
 export type UserRole = 'guest' | 'free' | 'subscriber' | 'admin';
 
 export type SubscriptionStatus = 'active' | 'inactive' | 'pending';

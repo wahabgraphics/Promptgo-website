@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Flame, ArrowUp } from 'lucide-react';
 
 interface FooterProps {
@@ -59,6 +60,11 @@ export const Footer: React.FC<FooterProps> = ({ setCurrentTab, onOpenSubscribe }
               >
                 Universal Master Prompts (Blog)
               </button>
+            </li>
+            <li>
+              <Link to="/blog" className="hover:text-white transition">
+                Blog — Guides &amp; Prompt Collections
+              </Link>
             </li>
             <li>
               <button
