@@ -11,7 +11,8 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import { BlogLayout } from '../components/BlogLayout';
-import { MarkdownContent } from '../components/MarkdownContent';
+import { MarkdownContent, ADSTERRA_MARKER } from '../components/MarkdownContent';
+import { BlogAdSlot } from '../components/BlogAdSlot';
 import { BlogPost } from '../types';
 import { fetchBlogPostBySlug, fetchPublishedBlogPosts } from '../services/blogService';
 import { useAuth } from '../context/AuthContext';
@@ -161,7 +162,9 @@ export const BlogPostPage: React.FC = () => {
   // matching the Master Prompts VIP gate (blurred preview + unlock CTA).
   const teaserContent = useMemo(() => {
     if (!post) return '';
-    const paragraphs = post.content.split(/\n\s*\n/).filter((p) => p.trim() && !p.trim().startsWith('#'));
+    const paragraphs = post.content
+      .split(/\n\s*\n/)
+      .filter((p) => p.trim() && !p.trim().startsWith('#') && p.trim() !== ADSTERRA_MARKER);
     return paragraphs.slice(0, 2).join('\n\n');
   }, [post]);
 
@@ -276,7 +279,16 @@ export const BlogPostPage: React.FC = () => {
                   </div>
                 </>
               ) : (
-                <MarkdownContent content={post.content} isDark={isDark} />
+                <MarkdownContent
+                  content={post.content}
+                  isDark={isDark}
+                  renderAd={
+                    post.adsEnabled && post.adCode?.trim()
+                      ? () => <BlogAdSlot code={post.adCode as string} isDark={isDark} />
+                      : undefined
+                  }
+                  appendAdIfNoMarker={Boolean(post.adsEnabled && post.adCode?.trim())}
+                />
               )}
 
               {!isLocked && post.faq && post.faq.length > 0 && (

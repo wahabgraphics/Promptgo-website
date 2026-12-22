@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
@@ -10,7 +10,22 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  X
+  X,
+  Bold,
+  Italic,
+  Link2,
+  Image as ImageIcon,
+  List,
+  ListOrdered,
+  Quote,
+  Code2,
+  Table2,
+  Minus,
+  Heading2,
+  Heading3,
+  XCircle,
+  Search,
+  Megaphone
 } from 'lucide-react';
 import { BlogFaq, BlogPost, BlogStatus } from '../types';
 import {
@@ -20,7 +35,8 @@ import {
   slugify
 } from '../services/blogService';
 import { BLOG_CATEGORIES } from '../data/blogSeedData';
-import { MarkdownContent } from '../components/MarkdownContent';
+import { MarkdownContent, countAdMarkers } from '../components/MarkdownContent';
+import { BlogAdPlaceholder } from '../components/BlogAdSlot';
 
 const inputClass =
   'w-full border border-zinc-300 bg-zinc-50 rounded-xl px-4 py-3 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900 focus:bg-white transition';
@@ -40,9 +56,12 @@ interface BlogFormState {
   is_premium: boolean;
   meta_title: string;
   meta_description: string;
+  focusKeyword: string;
+  adsEnabled: boolean;
+  adCode: string;
   tags: string;
   published_at: string;
-  faq?: BlogFaq[];
+  faq: BlogFaq[];
   is_seed: boolean;
 }
 
@@ -60,7 +79,11 @@ const emptyForm = (): BlogFormState => ({
   is_premium: false,
   meta_title: '',
   meta_description: '',
+  focusKeyword: '',
+  adsEnabled: false,
+  adCode: '',
   tags: '',
+  faq: [],
   published_at: new Date().toISOString(),
   is_seed: false
 });
@@ -79,11 +102,76 @@ const postToForm = (post: BlogPost): BlogFormState => ({
   is_premium: post.is_premium,
   meta_title: post.meta_title || '',
   meta_description: post.meta_description || '',
+  focusKeyword: post.focusKeyword || '',
+  adsEnabled: Boolean(post.adsEnabled),
+  adCode: post.adCode || '',
   tags: (post.tags || []).join(', '),
   published_at: post.published_at,
-  faq: post.faq,
+  faq: (post.faq || []).map((f) => ({ ...f })),
   is_seed: Boolean(post.is_seed)
 });
+
+type SeoStatus = 'pass' | 'warn' | 'fail';
+interface SeoCheck {
+  label: string;
+  status: SeoStatus;
+  hint: string;
+}
+
+const countWords = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+/** Live SEO checklist + 0-100 score for the editor panel. */
+const computeSeo = (form: BlogFormState): { score: number; checks: SeoCheck[]; words: number } => {
+  const keyword = form.focusKeyword.trim().toLowerCase();
+  const content = form.content || '';
+  const lowerContent = content.toLowerCase();
+  const words = countWords(content);
+  const first100 = lowerContent.split(/\s+/).filter(Boolean).slice(0, 100).join(' ');
+  const h2Lines = content.split('\n').filter((l) => /^##\s+/.test(l.trim()));
+  const metaTitle = (form.meta_title.trim() || form.title.trim());
+  const metaDesc = (form.meta_description.trim() || form.excerpt.trim());
+  const hasInternalLink = /\]\((\/blog(\/[^)\s]*)?|\/|https?:\/\/(www\.)?viralprompts\.shop[^)\s]*)\)/.test(content);
+  const hasImageWithAlt = /!\[[^\]]+\]\([^)\s]+\)/.test(content) || Boolean(form.cover_image.trim());
+  const kw = (found: boolean): SeoStatus => (!keyword ? 'fail' : found ? 'pass' : 'fail');
+
+  const checks: SeoCheck[] = [
+    { label: 'Focus keyword set', status: keyword ? 'pass' : 'fail', hint: keyword ? `"${form.focusKeyword.trim()}"` : 'Add a focus keyword below' },
+    { label: 'Keyword in title', status: kw(form.title.toLowerCase().includes(keyword)), hint: 'Use it naturally in the title' },
+    { label: 'Keyword in slug (URL)', status: kw(Boolean(keyword) && (form.slug || slugify(form.title)).includes(slugify(keyword))), hint: `/blog/${form.slug || 'your-slug'}` },
+    { label: 'Keyword in first 100 words', status: kw(first100.includes(keyword)), hint: 'Mention it early in the intro' },
+    { label: 'Keyword in an H2 heading', status: kw(h2Lines.some((l) => l.toLowerCase().includes(keyword))), hint: 'Add it to at least one ## heading' },
+    {
+      label: 'Meta title length (30-60)',
+      status: metaTitle.length >= 30 && metaTitle.length <= 60 ? 'pass' : metaTitle.length ? 'warn' : 'fail',
+      hint: `${metaTitle.length} characters${form.meta_title.trim() ? '' : ' (from title)'}`
+    },
+    {
+      label: 'Meta description length (120-160)',
+      status: metaDesc.length >= 120 && metaDesc.length <= 160 ? 'pass' : metaDesc.length >= 50 ? 'warn' : 'fail',
+      hint: `${metaDesc.length} characters${form.meta_description.trim() ? '' : ' (from excerpt)'}`
+    },
+    {
+      label: 'Word count (800+ target)',
+      status: words >= 800 ? 'pass' : words >= 400 ? 'warn' : 'fail',
+      hint: `${words} words`
+    },
+    {
+      label: 'At least 2 H2 headings',
+      status: h2Lines.length >= 2 ? 'pass' : h2Lines.length === 1 ? 'warn' : 'fail',
+      hint: `${h2Lines.length} H2 heading${h2Lines.length === 1 ? '' : 's'}`
+    },
+    { label: 'Internal link added', status: hasInternalLink ? 'pass' : 'fail', hint: 'Link to /blog, home, or another post' },
+    { label: 'Image with alt text / cover image', status: hasImageWithAlt ? 'pass' : 'fail', hint: 'Insert an image or set a cover image' },
+    {
+      label: 'Excerpt filled',
+      status: form.excerpt.trim().length >= 50 ? 'pass' : form.excerpt.trim() ? 'warn' : 'fail',
+      hint: `${form.excerpt.trim().length} characters`
+    },
+    { label: 'Tags filled', status: form.tags.trim() ? 'pass' : 'fail', hint: 'Comma separated tags' }
+  ];
+  const points = checks.reduce((sum, c) => sum + (c.status === 'pass' ? 1 : c.status === 'warn' ? 0.5 : 0), 0);
+  return { score: Math.round((points / checks.length) * 100), checks, words };
+};
 
 export const AdminBlogPage: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
@@ -93,6 +181,8 @@ export const AdminBlogPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const contentRef = useRef<HTMLTextAreaElement | null>(null);
+  const seo = useMemo(() => (form ? computeSeo(form) : null), [form]);
 
   const loadPosts = async () => {
     setLoading(true);
@@ -121,6 +211,103 @@ export const AdminBlogPage: React.FC = () => {
     );
   };
 
+  /** Insert/wrap Markdown at the textarea cursor or selection. */
+  const insertMarkdown = (kind: string) => {
+    if (!form) return;
+    const ta = contentRef.current;
+    const start = ta?.selectionStart ?? form.content.length;
+    const end = ta?.selectionEnd ?? start;
+    const selected = form.content.slice(start, end);
+    let insert = '';
+    let selectFrom = 0;
+    let selectTo = 0;
+    const wrap = (before: string, placeholder: string, after: string) => {
+      const text = selected || placeholder;
+      insert = `${before}${text}${after}`;
+      selectFrom = before.length;
+      selectTo = before.length + text.length;
+    };
+    switch (kind) {
+      case 'h2': wrap('\n## ', 'Heading', '\n'); break;
+      case 'h3': wrap('\n### ', 'Subheading', '\n'); break;
+      case 'bold': wrap('**', 'bold text', '**'); break;
+      case 'italic': wrap('*', 'italic text', '*'); break;
+      case 'quote': wrap('\n> ', 'Quote', '\n'); break;
+      case 'code': wrap('\n```\n', 'Paste the prompt here', '\n```\n'); break;
+      case 'bullet': {
+        const lines = (selected || 'List item').split('\n');
+        insert = `\n${lines.map((l) => `- ${l.replace(/^[-*]\s+/, '')}`).join('\n')}\n`;
+        selectFrom = 3; selectTo = insert.length - 1;
+        break;
+      }
+      case 'numbered': {
+        const lines = (selected || 'List item').split('\n');
+        insert = `\n${lines.map((l, idx) => `${idx + 1}. ${l.replace(/^\d+[.)]\s+/, '')}`).join('\n')}\n`;
+        selectFrom = 4; selectTo = insert.length - 1;
+        break;
+      }
+      case 'link': {
+        const url = window.prompt('Link URL (use /blog/... for internal links):', 'https://');
+        if (!url) return;
+        wrap('[', 'link text', `](${url.trim()})`);
+        break;
+      }
+      case 'image': {
+        const url = window.prompt('Image URL:', 'https://');
+        if (!url) return;
+        const alt = window.prompt('Alt text (describe the image for SEO):', selected || '');
+        if (alt === null) return;
+        insert = `\n![${alt.trim()}](${url.trim()})\n`;
+        selectFrom = 3; selectTo = 3 + alt.trim().length;
+        break;
+      }
+      case 'table':
+        insert = '\n| Column 1 | Column 2 |\n| --- | --- |\n| Row 1 | Value |\n| Row 2 | Value |\n';
+        selectFrom = 3; selectTo = 11;
+        break;
+      case 'ad': {
+        // Ad placement marker on its own line; keep any selected text after it.
+        insert = `\n\n[[adsterra]]\n\n${selected}`;
+        selectFrom = selectTo = insert.length - selected.length;
+        break;
+      }
+      case 'divider':
+        insert = '\n---\n';
+        selectFrom = selectTo = insert.length;
+        break;
+      default:
+        return;
+    }
+    const next = form.content.slice(0, start) + insert + form.content.slice(end);
+    updateForm({ content: next });
+    requestAnimationFrame(() => {
+      const el = contentRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + selectFrom, start + selectTo);
+    });
+  };
+
+  const toolbarButtons: { kind: string; label: string; icon: React.ReactNode }[] = [
+    { kind: 'h2', label: 'Heading (H2)', icon: <Heading2 className="w-4 h-4" /> },
+    { kind: 'h3', label: 'Subheading (H3)', icon: <Heading3 className="w-4 h-4" /> },
+    { kind: 'bold', label: 'Bold', icon: <Bold className="w-4 h-4" /> },
+    { kind: 'italic', label: 'Italic', icon: <Italic className="w-4 h-4" /> },
+    { kind: 'link', label: 'Insert link', icon: <Link2 className="w-4 h-4" /> },
+    { kind: 'image', label: 'Insert image (URL + alt text)', icon: <ImageIcon className="w-4 h-4" /> },
+    { kind: 'bullet', label: 'Bullet list', icon: <List className="w-4 h-4" /> },
+    { kind: 'numbered', label: 'Numbered list', icon: <ListOrdered className="w-4 h-4" /> },
+    { kind: 'quote', label: 'Quote', icon: <Quote className="w-4 h-4" /> },
+    { kind: 'code', label: 'Prompt / code block (copy button)', icon: <Code2 className="w-4 h-4" /> },
+    { kind: 'table', label: 'Insert table', icon: <Table2 className="w-4 h-4" /> },
+    { kind: 'divider', label: 'Divider line', icon: <Minus className="w-4 h-4" /> }
+  ];
+
+  const updateFaq = (index: number, patch: Partial<BlogFaq>) => {
+    if (!form) return;
+    updateForm({ faq: form.faq.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form) return;
@@ -146,12 +333,17 @@ export const AdminBlogPage: React.FC = () => {
         is_premium: form.is_premium,
         meta_title: form.meta_title.trim() || undefined,
         meta_description: form.meta_description.trim() || undefined,
+        focusKeyword: form.focusKeyword.trim(),
+        adsEnabled: form.adsEnabled,
+        adCode: form.adCode.trim(),
         tags: form.tags
           .split(',')
           .map((t) => t.trim())
           .filter(Boolean),
         read_time: `${Math.max(1, Math.round(words / 200))} min read`,
-        faq: form.faq,
+        faq: form.faq
+          .map((f) => ({ question: f.question.trim(), answer: f.answer.trim() }))
+          .filter((f) => f.question && f.answer),
         published_at: form.published_at || new Date().toISOString(),
         is_seed: form.is_seed
       };
@@ -359,21 +551,174 @@ export const AdminBlogPage: React.FC = () => {
                 {showPreview ? 'Hide Preview' : 'Preview'}
               </button>
             </div>
+            <div className="flex flex-wrap items-center gap-1 mb-2 p-1.5 rounded-xl border border-zinc-200 bg-zinc-50">
+              {toolbarButtons.map((btn) => (
+                <button
+                  key={btn.kind}
+                  type="button"
+                  title={btn.label}
+                  aria-label={btn.label}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => insertMarkdown(btn.kind)}
+                  className="p-2 rounded-lg text-zinc-600 hover:bg-white hover:text-zinc-900 hover:shadow-sm transition cursor-pointer"
+                >
+                  {btn.icon}
+                </button>
+              ))}
+              <button
+                type="button"
+                title="Insert Adsterra ad placement at cursor"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertMarkdown('ad')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 ml-1 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-black hover:bg-amber-200 transition cursor-pointer"
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                Insert Ad
+              </button>
+              <span className="ml-auto pr-2 text-[11px] font-semibold text-zinc-500">
+                {seo?.words ?? 0} words · ~{Math.max(1, Math.round((seo?.words ?? 0) / 200))} min read
+              </span>
+            </div>
             <textarea
+              ref={contentRef}
               value={form.content}
               onChange={(e) => updateForm({ content: e.target.value })}
-              placeholder={'## Introduction\n\nWrite the post here. Use ## for headings, - for lists, and ``` fences for copyable prompts.'}
+              placeholder={'## Introduction\n\nWrite the post here. Use the toolbar above for headings, links, images, tables and prompt blocks.'}
               rows={16}
               className={`${inputClass} font-mono text-[13px] leading-relaxed`}
               required
             />
             <p className="text-[11px] text-zinc-400 mt-1">
-              Markdown supported: ## headings, **bold**, lists, links, and ``` code fences (shown
-              with a Copy button). Raw HTML is shown as text, never executed.
+              Select text first, then click a toolbar button to wrap it. Markdown supported: ##
+              headings, **bold**, lists, links, images, tables, and ``` code fences (shown with a
+              Copy button). Raw HTML is shown as text, never executed.
             </p>
             {showPreview && (
               <div className="mt-4 border border-zinc-200 rounded-2xl p-6 bg-[#fafafa] max-h-[480px] overflow-y-auto">
-                <MarkdownContent content={form.content || '_Nothing to preview yet._'} />
+                <MarkdownContent
+                  content={form.content || '_Nothing to preview yet._'}
+                  renderAd={() => <BlogAdPlaceholder />}
+                  appendAdIfNoMarker={form.adsEnabled && Boolean(form.adCode.trim())}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="border border-amber-200 rounded-3xl p-5 bg-amber-50/50 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className="text-sm font-extrabold text-zinc-900 inline-flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-amber-600" />
+                Adsterra Ads
+              </h4>
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.adsEnabled}
+                  onChange={(e) => updateForm({ adsEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-amber-600"
+                />
+                <span className="text-xs font-bold text-zinc-700">Enable ads on this post</span>
+              </label>
+            </div>
+
+            <div>
+              <label className={labelClass}>Adsterra Ad Code (banner / native banner)</label>
+              <textarea
+                value={form.adCode}
+                onChange={(e) => updateForm({ adCode: e.target.value })}
+                placeholder="Paste your Adsterra ad unit code here, e.g. the banner script with atOptions + invoke.js, or the native banner div + script."
+                rows={5}
+                className={`${inputClass} font-mono text-[12px] leading-relaxed`}
+              />
+              <p className="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">
+                Get the code from your Adsterra dashboard: <strong>Websites</strong> → your site →{' '}
+                <strong>Get code</strong> for a banner or native banner ad unit, then paste the
+                full snippet here. Use banner/native formats for in-article ads — popunder and
+                social bar are site-wide formats and do not belong inside an article.{' '}
+                <strong className="text-red-600">Never click your own ads</strong> — Adsterra
+                bans accounts for self-clicks.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertMarkdown('ad')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-sm transition cursor-pointer"
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                Insert Ad in Content
+              </button>
+              <span className="text-[11px] font-semibold text-zinc-600">
+                {countAdMarkers(form.content)} ad placement{countAdMarkers(form.content) === 1 ? '' : 's'} in content
+                {' '}(<code className="font-mono">[[adsterra]]</code> markers)
+              </span>
+            </div>
+
+            {form.adsEnabled && form.adCode.trim() && countAdMarkers(form.content) === 0 && (
+              <p className="text-[11px] font-semibold text-amber-700 bg-amber-100/70 border border-amber-200 rounded-xl px-3 py-2">
+                No ad marker in the content — the ad will appear automatically at the end of the
+                article. Use “Insert Ad” to place it exactly where you want.
+              </p>
+            )}
+            {countAdMarkers(form.content) > 0 && (!form.adsEnabled || !form.adCode.trim()) && (
+              <p className="text-[11px] font-semibold text-amber-700 bg-amber-100/70 border border-amber-200 rounded-xl px-3 py-2">
+                Ad markers are in the content, but ads are {form.adsEnabled ? 'missing the ad code' : 'turned off'} —
+                nothing will show to readers until ads are enabled and the code is pasted above.
+              </p>
+            )}
+            <p className="text-[11px] text-zinc-400">
+              The same ad code is reused at every marker. Preview shows a placeholder box only —
+              the real ad script never loads in the admin, so previewing creates no impressions.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className={`${labelClass} mb-0`}>FAQs (shown at the end of the article)</label>
+              <button
+                type="button"
+                onClick={() => updateForm({ faq: [...form.faq, { question: '', answer: '' }] })}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563eb] hover:underline cursor-pointer"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                Add FAQ
+              </button>
+            </div>
+            {form.faq.length === 0 ? (
+              <p className="text-[11px] text-zinc-400">
+                No FAQs yet. FAQs help SEO — add 3-5 common questions readers search for.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {form.faq.map((item, index) => (
+                  <div key={index} className="border border-zinc-200 rounded-2xl p-4 bg-zinc-50/60 space-y-3">
+                    <div className="flex items-start gap-2">
+                      <input
+                        value={item.question}
+                        onChange={(e) => updateFaq(index, { question: e.target.value })}
+                        placeholder={`Question ${index + 1}`}
+                        className={inputClass}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateForm({ faq: form.faq.filter((_, i) => i !== index) })}
+                        className="p-2.5 rounded-xl border border-zinc-200 bg-white text-zinc-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition cursor-pointer shrink-0"
+                        aria-label={`Remove FAQ ${index + 1}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <textarea
+                      value={item.answer}
+                      onChange={(e) => updateFaq(index, { answer: e.target.value })}
+                      placeholder="Answer in 2-3 sentences"
+                      rows={2}
+                      className={inputClass}
+                    />
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -387,6 +732,10 @@ export const AdminBlogPage: React.FC = () => {
                 placeholder="Defaults to the post title"
                 className={inputClass}
               />
+              <p className={`text-[11px] mt-1 font-semibold ${(() => { const len = (form.meta_title.trim() || form.title.trim()).length; return len >= 30 && len <= 60 ? 'text-emerald-600' : 'text-amber-600'; })()}`}>
+                {(form.meta_title.trim() || form.title.trim()).length} / 30-60 characters
+                {form.meta_title.trim() ? '' : ' (using post title)'}
+              </p>
             </div>
             <div>
               <label className={labelClass}>Meta Description (SEO)</label>
@@ -396,8 +745,78 @@ export const AdminBlogPage: React.FC = () => {
                 placeholder="Defaults to the excerpt"
                 className={inputClass}
               />
+              <p className={`text-[11px] mt-1 font-semibold ${(() => { const len = (form.meta_description.trim() || form.excerpt.trim()).length; return len >= 120 && len <= 160 ? 'text-emerald-600' : 'text-amber-600'; })()}`}>
+                {(form.meta_description.trim() || form.excerpt.trim()).length} / 120-160 characters
+                {form.meta_description.trim() ? '' : ' (using excerpt)'}
+              </p>
             </div>
           </div>
+
+          {seo && (
+            <div className="border border-zinc-200 rounded-3xl p-5 bg-zinc-50/60 space-y-5">
+              <div className="flex flex-wrap items-center gap-4">
+                <div
+                  className={`w-16 h-16 rounded-full flex flex-col items-center justify-center border-4 shrink-0 ${
+                    seo.score >= 80
+                      ? 'border-emerald-500 text-emerald-600 bg-emerald-50'
+                      : seo.score >= 50
+                        ? 'border-amber-400 text-amber-600 bg-amber-50'
+                        : 'border-red-400 text-red-500 bg-red-50'
+                  }`}
+                >
+                  <span className="text-lg font-black leading-none">{seo.score}</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider">SEO</span>
+                </div>
+                <div className="flex-1 min-w-[220px]">
+                  <label className={labelClass}>Focus Keyword</label>
+                  <input
+                    value={form.focusKeyword}
+                    onChange={(e) => updateForm({ focusKeyword: e.target.value })}
+                    placeholder="e.g. funny talking animal ai video prompts"
+                    className={inputClass}
+                  />
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    The main search phrase this post should rank for. Score updates as you type.
+                  </p>
+                </div>
+              </div>
+
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+                {seo.checks.map((check) => (
+                  <li key={check.label} className="flex items-start gap-2 text-xs">
+                    {check.status === 'pass' ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-px" />
+                    ) : check.status === 'warn' ? (
+                      <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-px" />
+                    ) : (
+                      <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-px" />
+                    )}
+                    <span>
+                      <span className="font-bold text-zinc-800">{check.label}</span>
+                      <span className="text-zinc-400"> — {check.hint}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <div>
+                <p className={`${labelClass} flex items-center gap-1.5`}>
+                  <Search className="w-3.5 h-3.5" /> Google Search Preview
+                </p>
+                <div className="bg-white border border-zinc-200 rounded-2xl p-4 max-w-xl">
+                  <p className="text-xs text-zinc-500 truncate">
+                    viralprompts.shop <span className="text-zinc-400">› blog › {form.slug || slugify(form.title) || 'your-slug'}</span>
+                  </p>
+                  <p className="text-lg leading-snug text-[#1a0dab] font-medium mt-0.5 line-clamp-2">
+                    {form.meta_title.trim() || form.title.trim() || 'Your blog post title'}
+                  </p>
+                  <p className="text-sm text-zinc-600 leading-snug mt-1 line-clamp-2">
+                    {form.meta_description.trim() || form.excerpt.trim() || 'Your meta description will appear here. Write 120-160 characters that make people click.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-6">
             <div>

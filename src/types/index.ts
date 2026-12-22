@@ -54,6 +54,16 @@ export interface BlogPost {
   is_premium: boolean;
   meta_title?: string;
   meta_description?: string;
+  /** Target SEO keyword chosen in the admin editor (optional). */
+  focusKeyword?: string;
+  /** Show Adsterra ads on this post (set in the blog editor). */
+  adsEnabled?: boolean;
+  /**
+   * Admin-pasted Adsterra banner/native snippet for this post.
+   * Rendered in isolated iframes at [[adsterra]] markers in content,
+   * or once at the end of the article when there is no marker.
+   */
+  adCode?: string;
   tags?: string[];
   faq?: BlogFaq[];
   read_time?: string;

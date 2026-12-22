@@ -9,10 +9,22 @@ import { Check, Copy } from 'lucide-react';
  * code blocks with a copy button. Raw HTML in post content is rendered
  * as plain text (never injected), so admin-authored posts cannot inject
  * markup or scripts into the page.
+ *
+ * A line containing only [[adsterra]] is an ad placement marker inserted
+ * from the blog editor. It renders whatever `renderAd` returns (a real
+ * BlogAdSlot on the public article, a placeholder in admin preview), or
+ * nothing when ads are disabled — the marker text itself is never shown
+ * to readers. Markers inside fenced code blocks stay literal code.
  */
 
-const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
-  const pattern = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]]+\]\([^)\s]+\))/g;
+export const ADSTERRA_MARKER = '[[adsterra]]';
+
+export const countAdMarkers = (content: string): number =>
+  (content.match(/\[\[adsterra\]\]/g) || []).length;
+
+const renderInline = (rawText: string, keyPrefix: string): React.ReactNode[] => {
+  const text = rawText.split(ADSTERRA_MARKER).join('');
+  const pattern = /(!\[[^\]]*\]\([^)\s]+\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]]+\]\([^)\s]+\))/g;
   const parts = text.split(pattern).filter((p) => p !== '');
   return parts.map((part, i) => {
     const key = `${keyPrefix}-${i}`;
@@ -35,6 +47,22 @@ const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
           {part.slice(1, -1)}
         </code>
       );
+    }
+    const imageMatch = part.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (imageMatch) {
+      const [, alt, src] = imageMatch;
+      if (/^https?:\/\//i.test(src) || src.startsWith('/')) {
+        return (
+          <img
+            key={key}
+            src={src}
+            alt={alt}
+            loading="lazy"
+            className="my-4 w-full rounded-2xl border border-zinc-200 dark:border-white/10 object-cover"
+          />
+        );
+      }
+      return <React.Fragment key={key}>{alt}</React.Fragment>;
     }
     const linkMatch = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
     if (linkMatch) {
@@ -97,9 +125,18 @@ const CodeBlock: React.FC<{ code: string }> = ({ code }) => {
 interface MarkdownContentProps {
   content: string;
   isDark?: boolean;
+  /** Called once per [[adsterra]] marker line; return null/undefined to hide. */
+  renderAd?: () => React.ReactNode;
+  /** When true and content has no marker, render one ad after the content. */
+  appendAdIfNoMarker?: boolean;
 }
 
-export const MarkdownContent: React.FC<MarkdownContentProps> = ({ content, isDark }) => {
+export const MarkdownContent: React.FC<MarkdownContentProps> = ({
+  content,
+  isDark,
+  renderAd,
+  appendAdIfNoMarker
+}) => {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -114,6 +151,14 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({ content, isDar
     const key = `b-${blockKey++}`;
 
     if (trimmed === '') {
+      i++;
+      continue;
+    }
+
+    // Adsterra placement marker (own line only)
+    if (trimmed === ADSTERRA_MARKER) {
+      const adNode = renderAd ? renderAd() : null;
+      if (adNode) blocks.push(<React.Fragment key={key}>{adNode}</React.Fragment>);
       i++;
       continue;
     }
@@ -158,6 +203,51 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({ content, isDar
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       blocks.push(<hr key={key} className={`my-8 ${isDark ? 'border-white/10' : 'border-zinc-200'}`} />);
       i++;
+      continue;
+    }
+
+    // Table: header row, |---|---| separator, then body rows
+    if (
+      trimmed.startsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|?[\s:|-]+\|?$/.test(lines[i + 1].trim()) &&
+      lines[i + 1].includes('-')
+    ) {
+      const parseRow = (row: string): string[] =>
+        row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const header = parseRow(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+      blocks.push(
+        <div key={key} className="my-5 overflow-x-auto rounded-2xl border border-zinc-200 dark:border-white/10">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr className={isDark ? 'bg-white/5' : 'bg-zinc-50'}>
+                {header.map((cell, idx) => (
+                  <th key={idx} className={`px-4 py-3 font-bold ${headingColor}`}>
+                    {renderInline(cell, `${key}-h-${idx}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className={`border-t ${isDark ? 'border-white/10' : 'border-zinc-100'}`}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} className={`px-4 py-3 ${textColor}`}>
+                      {renderInline(cell, `${key}-${rIdx}-${cIdx}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
       continue;
     }
 
@@ -224,6 +314,8 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({ content, isDar
         /^#{1,4}\s+/.test(next) ||
         /^[-*]\s+/.test(next) ||
         /^\d+[.)]\s+/.test(next) ||
+        next.startsWith('|') ||
+        next === ADSTERRA_MARKER ||
         next.startsWith('> ')
       ) {
         break;
@@ -236,6 +328,11 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({ content, isDar
         {renderInline(paraLines.join(' '), key)}
       </p>
     );
+  }
+
+  if (appendAdIfNoMarker && renderAd && countAdMarkers(content) === 0) {
+    const adNode = renderAd();
+    if (adNode) blocks.push(<React.Fragment key="ad-end">{adNode}</React.Fragment>);
   }
 
   return <div className="text-[15px] sm:text-base">{blocks}</div>;
